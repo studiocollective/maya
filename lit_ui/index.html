@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+    <!-- No inline script, handlers or javascript: URLs. Rust makes every network call, so the
+         page connects only to the shell's own bridge (and Vite's dev socket). -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss: http://localhost:* http://127.0.0.1:* ipc: http://ipc.localhost; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Maya</title>
+    <link rel="icon" href="data:," />
+    <!-- Base page tone before css loads — same block as the IDE: the shell
+         wash is semi-transparent, so the html background is what keeps it
+         dark in dark mode. -->
+    <style>
+      html { background: #fafafa; }
+      @media (prefers-color-scheme: dark) {
+        html { background: #050505; }
+      }
+      html.light { background: #fafafa; }
+      html.dark { background: #050505; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>

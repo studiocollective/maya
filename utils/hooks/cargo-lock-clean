@@ -1,0 +1,15 @@
+#!/bin/sh
+# Git clean filter for Cargo.lock files: drops the `[[patch.unused]]`
+# blocks, so git compares and commits the lockfile without them. Named
+# by `.gitattributes`, registered by utils/hooks/cargo-lock-stamp.
+#
+# Reads the file on stdin, writes it on stdout. Byte-identical when the
+# file has no such block, so it's safe on any Cargo.lock.
+exec awk '
+  /^\[\[patch\.unused\]\]$/ { skip = 1; blank = ""; next }
+  skip && /^\[/             { skip = 0; printf "\n" }
+  skip                      { next }
+  /^$/                      { blank = blank "\n"; next }
+                            { printf "%s", blank; blank = ""; print }
+  END                       { printf "%s", blank }
+'

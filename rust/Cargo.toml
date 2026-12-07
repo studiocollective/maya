@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/data/maya-sync",
+    "crates/app/maya-app",
+    "crates/app/maya-mobile",
+]
+
+[workspace.dependencies]
+# Songbird crates come from the local songbird checkout (`../songbird`, or
+# `../../songbird` from a ticket's worktree), never git pins or vendored
+# copies. They are named by version here and the workspace folder's Cargo
+# config (`~/.tivra-dev/.cargo/config.toml`) patches them to the checkout.
+# `*`, not a version: a patch only applies where it matches the requirement.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The remote (OpenRouter) backend every Maya voice streams through.
+songbird-inference = { version = "*", default-features = false }
+tivra-sync = "*"
+tivra-mobile = "*"
+ts-rs = { version = "10", features = ["serde-compat"] }
+
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
+incremental = false
+strip = "symbols"

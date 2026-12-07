@@ -1,0 +1,6 @@
+# ts-rs writes the generated `.ts` bindings relative to this directory
+# (`relative = true` resolves from `rust/`). Same convention as songbird's
+# `lit_ui/data/sync/channels`: `cargo test -p maya-sync export_bindings`
+# lands `lit_ui/data/sync/channels/<channel>/{defs,catalog}.ts`, committed with the Rust.
+[env]
+TS_RS_EXPORT_DIR = { value = "../lit_ui/data/sync/channels", relative = true }

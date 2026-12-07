@@ -1,0 +1,234 @@
+#!/usr/bin/env bash
+# ./build — Maya's dev launcher, Mail's and Writer's but for names and ports.
+#
+# Builds against the songbird checkout at ../songbird, else ../../songbird
+# for a ticket's worktree (the chat UI, theme and the sync and inference
+# crates come from it, as whatever it has checked out), then runs the Vite
+# dev server + the native Tauri shell.
+#
+#   ./build                # dev run: Vite + native Tauri app (HMR)
+#   ./build --release      # bundle the installable app (`cargo tauri build`)
+#   ./build --ios          # run the iOS simulator with Vite HMR
+#   ./build --ios --build  # build the iOS simulator .app
+#   ./build --ios --sim    # run on a named iPhone simulator (IOS_SIM, else iPhone 17 Pro)
+#   ./build --ios --device # signed release build on a plugged-in iPhone (--device-hot: HMR)
+#   ./build --songbird-from <path>  # songbird's launcher passes this; Maya still
+#                                   # builds against the songbird it finds and warns if <path> differs
+#   VITE_PORT=…        # dev server port (default: 5600-5699, hashed from the checkout path)
+#   MAYA_FIXTURE=1     # canned replies, no keys and no network
+#   MAYA_DIR=…         # where maya.db lives (default: ~/.tivra/maya)
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Every run is captured to .context/logs/<mode>-<stamp>.log (with a
+# <mode>-latest.log symlink) so agents can read the session log instead of
+# asking for a terminal paste — songbird's ./build run_logged. The run goes
+# under a pty (`script`), so colors and Ctrl-C behave as before.
+# MAYA_BUILD_LOG=0 opts out. The last 10 logs per mode are kept.
+if [[ "${MAYA_BUILD_LOG:-1}" != "0" && -z "${MAYA_BUILD_LOGGING:-}" ]] && command -v script >/dev/null; then
+  log_mode=native
+  # The same leading flags the parser below reads, stopping where it stops.
+  for arg in "$@"; do
+    case "$arg" in
+      --release) log_mode=release ;;
+      --ios) log_mode=ios ;;
+      --build|--sim) ;;
+      --songbird-from) skip_value=1; continue ;;
+      *) [[ -n "${skip_value:-}" ]] || break ;;
+    esac
+    skip_value=""
+  done
+  log_dir="$ROOT_DIR/.context/logs"
+  mkdir -p "$log_dir"
+  chmod 700 "$log_dir"
+  log="$log_dir/${log_mode}-$(date +%Y%m%d-%H%M%S)-$$.log"
+  ln -sfn "$log" "$log_dir/${log_mode}-latest.log"
+  # Keep the last 10 per mode, this run's included (timestamped files only,
+  # never the symlink; this run's file doesn't exist yet).
+  ls -t "$log_dir/${log_mode}"-2*.log 2>/dev/null | tail -n +10 | xargs rm -f 2>/dev/null || true
+  echo "build: logging to $log (${log_mode}-latest.log symlink)"
+  export MAYA_BUILD_LOGGING=1
+  # BSD script(1) takes the command as positionals; util-linux only via -c.
+  if script --version 2>/dev/null | grep -q util-linux; then
+    exec script -q -e -c "$(printf '%q ' "$ROOT_DIR/build" "$@")" "$log"
+  fi
+  exec script -q "$log" "$ROOT_DIR/build" "$@"
+fi
+
+# Cargo.lock filter (utils/hooks/cargo-lock-stamp): use the tracked hooks,
+# which re-stamp the lockfiles after a checkout, merge or rebase, unless
+# this clone already points core.hooksPath elsewhere. Skipped outside a
+# git checkout (a copied tree, as the CI script tests run). The stamp
+# itself runs once the cargo config is in place, below.
+if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  [[ -n "$(git -C "$ROOT_DIR" config --get core.hooksPath)" ]] \
+    || git -C "$ROOT_DIR" config core.hooksPath .githooks || true
+fi
+
+MODE=native
+IOS=0
+IOS_BUILD=0
+IOS_SIM_RUN=0
+SONGBIRD_FROM=""
+while [[ "${1:-}" == --* ]]; do
+  case "$1" in
+    --release) MODE=release ;;
+    --ios) IOS=1 ;;
+    --build) IOS_BUILD=1 ;;
+    --sim) IOS_SIM_RUN=1 ;;
+    --songbird-from)
+      [[ -n "${2:-}" ]] || { echo "build: --songbird-from needs a path" >&2; exit 1; }
+      SONGBIRD_FROM="$(cd "$2" && pwd -P)"; shift ;;
+    *) break ;;
+  esac
+  shift
+done
+
+# Songbird is the checkout at ../songbird, else ../../songbird (a ticket's
+# worktree), used as it is: no clone, copy or link in this repo
+# (utils/lib/songbird.sh). tsconfig's `@shared` paths (which vite.config.ts
+# and vitest.config.ts read) and index.css's @source lines list both places;
+# Cargo gets the one found through the gitignored .cargo/config.toml written here.
+source "$ROOT_DIR/utils/lib/songbird.sh"
+# This worktree follows its ticket's songbird worktree, or falls back.
+bun "$ROOT_DIR/utils/lib/songbird-dir.mjs"
+if ! SONGBIRD_DIR="$(songbird_dir "$ROOT_DIR")"; then
+  beside="$(cd "$ROOT_DIR/.." && pwd -P)/songbird"
+  echo "build: no songbird checkout at ../songbird or ../../songbird — clone it next to this repo:" >&2
+  echo "  git clone https://github.com/studiocollective/songbird.git \"$beside\"" >&2
+  exit 1
+fi
+if [[ -n "$SONGBIRD_FROM" && "$SONGBIRD_FROM" != "$SONGBIRD_DIR" ]]; then
+  echo "build: warning: building against $SONGBIRD_DIR, not $SONGBIRD_FROM" >&2
+fi
+write_songbird_cargo_config "$ROOT_DIR" "$SONGBIRD_DIR"
+# Now that the config the build uses is in place: keep cargo's
+# [[patch.unused]] entries out of git (utils/hooks/cargo-lock-stamp).
+"$ROOT_DIR/utils/hooks/cargo-lock-stamp" || true
+# A RUSTFLAGS inherited from songbird's cargo-env.sh (the IDE's terminal hands
+# it down) reaches build scripts too, and -dead_strip_dylibs drops Foundation
+# from wry 0.57's, which finds NSProcessInfo by name and panics without it.
+# Maya sets no rustflags of its own; the rest (lld) is kept.
+if [[ -n "${RUSTFLAGS:-}" ]]; then
+  RUSTFLAGS="$(echo "${RUSTFLAGS//-C link-arg=-Wl,-dead_strip_dylibs/}" | xargs)"
+  if [[ -n "$RUSTFLAGS" ]]; then export RUSTFLAGS; else unset RUSTFLAGS; fi
+fi
+if [[ "$IOS" == "1" ]]; then
+  # The flags this loop consumed, then what it stopped at (--device,
+  # --device-hot, a simulator's name), for songbird's shared iOS script.
+  ios_args=()
+  [[ "$IOS_BUILD" == "1" ]] && ios_args+=(--build)
+  [[ "$IOS_SIM_RUN" == "1" ]] && ios_args+=(--sim)
+  [[ "$MODE" == release ]] && ios_args+=(--release)
+  exec "$ROOT_DIR/utils/build/build-ios.sh" ${ios_args[@]+"${ios_args[@]}"} "$@"
+fi
+SONGBIRD_BRANCH="$(git -C "$SONGBIRD_DIR" branch --show-current 2>/dev/null || true)"
+echo "build: songbird at $SONGBIRD_DIR, $(git -C "$SONGBIRD_DIR" log -1 --format='%h %s' 2>/dev/null) (${SONGBIRD_BRANCH:-detached})"
+
+# Remake the macOS app launchers in ~/Applications when an older
+# launchers.sh made them (DAW-161), through songbird's helper: a no-op when
+# they're current, not installed, off macOS or in CI, and never a failure.
+# A songbird from before the helper has nothing to run.
+if [[ -x "$SONGBIRD_DIR/utils/lib/refresh-launchers.sh" ]]; then
+  "$SONGBIRD_DIR/utils/lib/refresh-launchers.sh" || true
+fi
+cd "$ROOT_DIR"
+
+# The frontend is its own Bun package in lit_ui/ (as songbird's). A
+# `bun install` with nothing to do is a no-op, so it runs every time and
+# picks up a pulled commit's new deps.
+UI_DIR="$ROOT_DIR/lit_ui"
+if ! command -v bun >/dev/null; then
+  echo "build: bun not found — install it from https://bun.sh" >&2
+  exit 1
+fi
+# Native optional deps (rollup, lightningcss, ...) are picked for bun's own
+# CPU, but Vite runs under node. On Windows ARM64 an x64 bun (emulated)
+# installs x64 binaries that arm64 node can't load, so pin them to node's.
+BUN_CPU_ARGS=()
+if command -v node >/dev/null; then
+  BUN_CPU_ARGS=(--cpu="$(node -p process.arch)")
+fi
+(cd "$UI_DIR" && bun install "${BUN_CPU_ARGS[@]}")
+
+RUST_DIR="$ROOT_DIR/rust"
+APP_CRATE="$RUST_DIR/crates/app/maya-app"
+# Ports derive from a hash of the checkout path, as in songbird's
+# build-rs, so each worktree/branch runs side by side without clashing
+# and keeps the same ports across runs. Env vars override.
+PATH_HASH=$(printf %s "$ROOT_DIR" | cksum | awk '{print $1}')
+VITE_PORT="${VITE_PORT:-$(( 5600 + PATH_HASH % 100 ))}"
+# A leading zero (VITE_PORT=05600) is a valid port but not a JSON number.
+for var in VITE_PORT; do
+  if [[ ! "${!var}" =~ ^[0-9]+$ ]]; then
+    echo "build: $var must be a port number, got '${!var}'" >&2
+    exit 1
+  fi
+  printf -v "$var" '%d' "$((10#${!var}))"
+done
+DEV_URL="http://localhost:$VITE_PORT"
+
+if [[ "$MODE" == "release" ]]; then
+  # Vite build → lit_ui/dist/, then Tauri bundles it with the release binary.
+  # `cargo tauri` comes from `cargo install tauri-cli --version '^2'`.
+  if ! cargo tauri --version >/dev/null 2>&1; then
+    echo "build: cargo tauri not found — cargo install tauri-cli --version '^2'" >&2
+    exit 1
+  fi
+  (cd "$UI_DIR" && bun run build)
+  cd "$APP_CRATE"
+  exec cargo tauri build "$@"
+fi
+
+# The dock (and cmd-tab, force-quit, Activity Monitor) labels an unbundled
+# binary by its file name, so the app launches through a hardlink named
+# after the checkout's branch: songbird's per-worktree hardlink in build-rs.
+# Remade after every build, since cargo replaces the binary by rename and an
+# older link would keep the previous build. `/` → `∕` (U+2215), which reads
+# the same but is allowed in a file name. Sets LAUNCH_BIN.
+link_launch_bin() {
+  local bin="$1" branch
+  LAUNCH_BIN="$bin"
+  branch="$(git -C "$ROOT_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+  [[ "$branch" == "HEAD" ]] && branch="$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || true)"
+  [[ -z "$branch" ]] && return 0
+  LAUNCH_BIN="$(dirname "$bin")/${branch//\//∕}"
+  ln -f "$bin" "$LAUNCH_BIN"
+  # Profilers look for `<bin>.dSYM` beside the binary they launch.
+  if [[ -d "$bin.dSYM" || -L "$bin.dSYM" ]]; then
+    ln -snf "$(basename "$bin").dSYM" "$LAUNCH_BIN.dSYM"
+  fi
+}
+
+if [[ "$MODE" == "native" ]]; then
+  if ! command -v cargo >/dev/null; then
+    echo "build: cargo not found — the app needs a Rust toolchain" >&2
+    exit 1
+  fi
+  # Same trick as songbird's build-rs: the committed tauri.conf.json
+  # carries the default devUrl; TAURI_CONFIG overrides it per run so
+  # the port can change without dirtying the tree.
+  export TAURI_CONFIG="{\"build\":{\"devUrl\":\"$DEV_URL\"}}"
+  echo "build: compiling Maya (devUrl $DEV_URL)"
+  (cd "$RUST_DIR" && cargo build -p maya-app)
+  link_launch_bin "$RUST_DIR/target/debug/maya"
+
+  echo "build: starting Vite dev server on $DEV_URL"
+  (cd "$UI_DIR" && exec bun run dev --port "$VITE_PORT" --strictPort) &
+  VITE_PID=$!
+  trap 'kill "$VITE_PID" 2>/dev/null || true' EXIT INT TERM
+  for i in $(seq 1 30); do
+    curl -s "$DEV_URL" >/dev/null 2>&1 && break
+    if [[ "$i" -eq 30 ]]; then
+      echo "build: Vite dev server failed to start after 30s" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+
+  echo "build: launching Maya"
+  "$LAUNCH_BIN" "$@"
+  exit 0
+fi

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Tauri merges this partial Info.plist with the one it generates (as
+         the IDE's). Without the usage string macOS refuses the WebView's
+         getUserMedia and the mic records nothing. -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Maya uses your microphone so you can ask out loud. You will be asked the first time you press the mic.</string>
+</dict>
+</plist>

@@ -1,0 +1,59 @@
+{
+  "compilerOptions": {
+    /* `@shared/…` is the shared Lit design system, today the lit_ui of the
+     * songbird checkout: `../songbird`, else `../../songbird` from a ticket's
+     * worktree (TypeScript takes the first that exists). This entry is the one
+     * place it is defined: vite.config.ts reads it from here. `@/…` is songbird
+     * lit_ui's own internal alias, for the songbird files we import.
+     * Bare packages resolve from this repo's node_modules. */
+    "baseUrl": ".",
+    "paths": {
+      "@shared/*": ["../.context/songbird/lit_ui/*", "../../songbird/lit_ui/*", "../../../songbird/lit_ui/*"],
+      "@/*": ["../.context/songbird/lit_ui/*", "../../songbird/lit_ui/*", "../../../songbird/lit_ui/*"],
+      "lit-html": ["./node_modules/lit-html"],
+      "lit-html/*": ["./node_modules/lit-html/*"],
+      "alien-signals": ["./node_modules/alien-signals"],
+      "alien-signals/*": ["./node_modules/alien-signals/*"],
+      "signal-polyfill": ["../.context/songbird/lit_ui/utils/signals/tc39.ts", "../../songbird/lit_ui/utils/signals/tc39.ts", "../../../songbird/lit_ui/utils/signals/tc39.ts"],
+      "signal-polyfill/*": ["./node_modules/signal-polyfill/*"],
+      "lucide": ["./node_modules/lucide"],
+      "lucide/*": ["./node_modules/lucide/*"],
+      "@floating-ui/dom": ["./node_modules/@floating-ui/dom"],
+      "@floating-ui/dom/*": ["./node_modules/@floating-ui/dom/*"],
+      "micromark": ["./node_modules/micromark"],
+      "micromark/*": ["./node_modules/micromark/*"],
+      "micromark-extension-gfm": ["./node_modules/micromark-extension-gfm"],
+      "micromark-extension-gfm/*": ["./node_modules/micromark-extension-gfm/*"],
+      "clsx": ["./node_modules/clsx"],
+      "clsx/*": ["./node_modules/clsx/*"],
+      "tailwind-merge": ["./node_modules/tailwind-merge"],
+      "tailwind-merge/*": ["./node_modules/tailwind-merge/*"],
+      "class-variance-authority": ["./node_modules/class-variance-authority"],
+      "class-variance-authority/*": ["./node_modules/class-variance-authority/*"],
+      "@tauri-apps/api": ["./node_modules/@tauri-apps/api"],
+      "@tauri-apps/api/*": ["./node_modules/@tauri-apps/api/*"],
+      "@codemirror/*": ["./node_modules/@codemirror/*"],
+      "@lezer/*": ["./node_modules/@lezer/*"],
+      "style-mod": ["./node_modules/style-mod"]
+    },
+    "target": "ES2022",
+    "useDefineForClassFields": false,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "types": ["vite/client", "node"],
+    "skipLibCheck": true,
+
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules", "dist", "vite.config.ts", "vitest.config.ts"]
+}

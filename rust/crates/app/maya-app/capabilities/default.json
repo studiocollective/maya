@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Default capabilities for Maya: everything goes through native_invoke; start-dragging backs the top bar's drag region.",
+  "windows": ["*"],
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
+}

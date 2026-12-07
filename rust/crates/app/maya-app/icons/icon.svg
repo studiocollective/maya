@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Same recipe as the DAW (songbird images/icon/icon.svg) and the IDE:
+       black 824px squircle (rx 185) on a 1024 canvas, lucide glyph at
+       18.54px per lucide unit with a 1.3-unit stroke (24.1px).
+       Rebuild (same as the IDE): `cargo tauri icon icons/icon.svg -o <tmp>` from
+       the mail-app crate, then copy icon.icns, icon.png, icon.ico here. Don't use
+       songbird's make-mac-icon.sh for this: its ImageMagick+sips path writes a
+       gray+alpha master that tauri's codegen rejects and downsamples blurry. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="#000"/>
+  <g transform="translate(289.52 302.5) scale(18.54)" stroke="#fff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- lucide "mail" -->
+    <path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/>
+    <rect x="2" y="4" width="20" height="16" rx="2"/>
+  </g>
+</svg>

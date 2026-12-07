@@ -1,0 +1,93 @@
+# cargo-deny configuration — license gate for the Rust workspace.
+#
+# Copied from songbird's rust/deny.toml. Maya ships closed-source,
+# so every crate we link must carry a license
+# that permits proprietary redistribution. Anything else (GPL/AGPL/SSPL/
+# unknown) FAILS CI. Copyleft that we have a PAID commercial license for is
+# whitelisted per-crate in [[licenses.exceptions]] with the license record.
+#
+# Run locally:  cd rust && cargo deny check licenses
+# Docs:         https://embarkstudios.github.io/cargo-deny/checks/licenses/cfg.html
+
+[graph]
+all-features = false
+# Same gate as songbird's; Maya has no CI, so run it locally.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "wasm32-unknown-unknown",
+]
+
+[output]
+feature-depth = 1
+
+[licenses]
+version = 2
+# Anything not in this list is a hard error.
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-1-Clause",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unlicense",
+    "0BSD",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "OpenSSL",
+    "MPL-2.0",   # file-level copyleft only; fine to link unmodified
+    "CDLA-Permissive-2.0",
+    "NCSA",
+]
+# Crates with no machine-readable license field are treated as unlicensed
+# → error. Add a [[licenses.clarify]] entry (pointing at the LICENSE file)
+# rather than lowering this.
+unused-allowed-license = "allow"
+confidence-threshold = 0.8
+
+# ── Paid / commercially licensed copyleft ─────────────────────────────
+# Each entry MUST reference the purchased license. Nothing here yet:
+# JUCE (AGPL-3.0 / commercial) and Tracktion Engine (GPL-3.0 / commercial)
+# are linked from C++ via the `juce` feature, not as Cargo crates, so they
+# are tracked in docs/oss-credits.md and the license register instead.
+exceptions = [
+    # { name = "some-gpl-crate", allow = ["GPL-3.0"] },  # Commercial license #XXXX, expires YYYY-MM-DD
+]
+
+[[licenses.clarify]]
+name = "ring"
+expression = "MIT AND ISC AND OpenSSL"
+license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
+
+# Dual-licensed "GPL-3.0 OR Apache-2.0" (deprecated SPDX id trips the parser);
+# we take the Apache-2.0 branch.
+[[licenses.clarify]]
+name = "mach-sys"
+expression = "Apache-2.0"
+license-files = []
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "allow"
+
+[advisories]
+version = 2
+# Security advisories are surfaced by Dependabot; keep cargo-deny focused on
+# licenses so a yanked crate can't turn the license gate red.
+yanked = "allow"
+ignore = []
+
+[sources]
+unknown-registry = "warn"
+unknown-git = "warn"
+allow-git = []

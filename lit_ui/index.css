@@ -1,0 +1,34 @@
+/* The shared Lit design system (`@shared`, the songbird checkout's
+ * lit_ui; @source takes a plain path, not the alias): tailwind, theme tokens, the px spacing scale, the @theme bridge. Box and
+ * native-atom sheets (the <row>/<column>/<box> layout boxes included) have
+ * no .ts to import them, so the entry pulls them in; Maya's own frame
+ * sheet follows. */
+@import '@shared/components/theme/index.css';
+@import '@shared/components/theme/palettes.css';
+@source ".";
+@source "../.context/songbird/lit_ui/components/atoms";
+@source "../.context/songbird/lit_ui/components/molecules";
+@source "../.context/songbird/lit_ui/components/organisms/chat";
+@source "../.context/songbird/lit_ui/components/layout";
+@source "../../songbird/lit_ui/components/atoms";
+@source "../../songbird/lit_ui/components/molecules";
+@source "../../songbird/lit_ui/components/organisms/chat";
+@source "../../songbird/lit_ui/components/layout";
+/* The same tiers from a ticket's worktree, whose songbird is one level further up. */
+@source "../../../songbird/lit_ui/components/atoms";
+@source "../../../songbird/lit_ui/components/molecules";
+@source "../../../songbird/lit_ui/components/organisms/chat";
+@source "../../../songbird/lit_ui/components/layout";
+
+@import '@shared/components/atoms/layout.css';
+@import './components/layout/maya-app.css';
+@import '@shared/components/atoms/label.css';
+@import '@shared/components/atoms/separator.css';
+@import '@shared/components/atoms/button.css';
+@import '@shared/components/atoms/icon-button.css';
+@import '@shared/components/atoms/input.css';
+@import '@shared/components/atoms/textarea.css';
+@import '@shared/components/atoms/switch.css';
+@import '@shared/components/atoms/toggle.css';
+@import '@shared/components/organisms/chat/chat-pill-home.css';
+@import '@shared/components/molecules/chat/typing-indicator.css';

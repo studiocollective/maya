@@ -1,0 +1,22 @@
+[package]
+name = "maya-mobile"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "maya_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "maya-mobile"
+path = "src/main.rs"
+
+[dependencies]
+maya-sync = { path = "../../data/maya-sync" }
+serde_json = { workspace = true }
+tauri = { version = "2", features = [] }
+tivra-mobile = { workspace = true }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }

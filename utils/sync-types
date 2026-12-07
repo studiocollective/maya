@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Sync TypeScript type definitions from Rust enums — songbird's
+# utils/sync-types, for Maya. Runs the ts-rs export_bindings tests and
+# formats the output with Prettier.
+#
+# Usage:
+#   ./utils/sync-types          regenerate in place
+#   ./utils/sync-types --check  regenerate AND fail if anything changed
+#                               (guarantees committed TS matches committed Rust)
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+UI_DIR="$ROOT_DIR/lit_ui"
+RUST_DIR="$ROOT_DIR/rust"
+
+GREEN='\033[0;32m'
+RED='\033[0;31m'
+NC='\033[0m'
+
+MODE="write"
+if [ "${1:-}" = "--check" ]; then
+  MODE="check"
+fi
+
+echo -e "${GREEN}[sync-types]${NC} Generating TypeScript bindings from Rust enums..."
+# ts-rs picks up `TS_RS_EXPORT_DIR` from `rust/.cargo/config.toml`, so
+# `cargo test export_bindings` lands files in `lit_ui/data/sync/channels/`
+# regardless of where it's invoked from. Quiet on success, loud on failure.
+run_export() {
+  local label="$1"; shift
+  local err
+  if ! err="$(cd "$RUST_DIR" && "$@" 2>&1 >/dev/null)"; then
+    echo -e "${RED}[sync-types]${NC} export failed: $label" >&2
+    echo "$err" | tail -40 >&2
+    echo -e "${RED}[sync-types]${NC} TS bindings on disk are now partially regenerated." >&2
+    echo "  Fix the Rust error and re-run; don't commit what's there." >&2
+    exit 1
+  fi
+}
+
+# shellcheck source=lib/sync-types-exports.sh
+source "$SCRIPT_DIR/lib/sync-types-exports.sh"
+for entry in "${SYNC_TYPES_EXPORTS[@]}"; do
+  read -r -a export_args <<<"$entry"
+  run_export "${export_args[0]}" cargo test -p "${export_args[@]}" export_bindings --quiet
+done
+
+PRETTIER_BIN="$UI_DIR/node_modules/.bin/prettier"
+if [ ! -x "$PRETTIER_BIN" ]; then
+  echo -e "${RED}[sync-types]${NC} lit_ui/node_modules/.bin/prettier missing — run \`bun install\` in lit_ui." >&2
+  echo "  TS bindings on disk are regenerated but unformatted; don't commit them." >&2
+  exit 1
+fi
+if ! prettier_err="$("$PRETTIER_BIN" --config "$UI_DIR/.prettierrc" --write \
+    "$UI_DIR/data/sync/channels/**/{defs,catalog}.ts" 2>&1 >/dev/null)"; then
+  echo -e "${RED}[sync-types]${NC} prettier failed — bindings are unformatted:" >&2
+  echo "$prettier_err" | tail -20 >&2
+  exit 1
+fi
+echo -e "${GREEN}[sync-types]${NC} TypeScript bindings generated and formatted."
+
+GENERATED_PATHS=("lit_ui/data/sync/channels")
+
+if [ "$MODE" = "check" ]; then
+  cd "$ROOT_DIR"
+  modified=$(git diff --name-only -- "${GENERATED_PATHS[@]}" 2>/dev/null || true)
+  untracked=$(git ls-files --others --exclude-standard -- "${GENERATED_PATHS[@]}" 2>/dev/null || true)
+  if [ -n "$modified" ] || [ -n "$untracked" ]; then
+    echo ""
+    echo -e "${RED}[sync-types] FAIL${NC}: generated TS bindings are stale. Run ./utils/sync-types"
+    echo "and commit the regenerated files with your Rust change. Affected files:"
+    [ -n "$modified" ] && echo "$modified" | sed 's/^/    M /'
+    [ -n "$untracked" ] && echo "$untracked" | sed 's/^/    ?? /'
+    exit 1
+  fi
+  echo -e "${GREEN}[sync-types]${NC} Generated TS matches committed Rust"
+fi

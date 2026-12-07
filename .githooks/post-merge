@@ -1,0 +1,5 @@
+#!/bin/sh
+# post-merge: git may just have written fresh Cargo.lock files. Re-stamp them
+# so cargo's [[patch.unused]] entries stay invisible to git (see
+# utils/hooks/cargo-lock-stamp). Installed by ./build.
+"$(git rev-parse --show-toplevel)/utils/hooks/cargo-lock-stamp"

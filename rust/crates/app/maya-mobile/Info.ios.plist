@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Merged into the generated iOS Info.plist: without the usage string
+         iOS ends the app the moment the WebView asks for the microphone. -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Maya uses your microphone so you can ask out loud.</string>
+</dict>
+</plist>

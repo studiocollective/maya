@@ -1,0 +1,65 @@
+#!/bin/sh
+# Keep cargo's `[[patch.unused]]` entries in Cargo.lock files invisible to
+# git, so a lockfile doesn't show as modified and pulls and rebases don't
+# stop on it. The same script lives in songbird, ide, mail, writer and maya.
+#
+# Where they come from: the workspace folder's `.cargo/config.toml` (above
+# every checkout) patches crates.io with songbird's crates so the apps
+# build against the sibling songbird. Cargo reads it in every workspace
+# under that folder and records each patch the workspace doesn't use as
+# `[[patch.unused]]`. Which ones depends on that machine's config, so
+# they never belong in the committed file.
+#
+# Two halves:
+#   - A clean filter (utils/hooks/cargo-lock-clean) strips them when git
+#     reads a lockfile. `.gitattributes` applies it to every Cargo.lock;
+#     this registers it, idempotently.
+#   - A filter alone isn't enough: when a file's size differs from the
+#     size the index recorded, git calls it modified without running the
+#     filter. So after git writes fresh lockfiles (checkout, merge,
+#     rebase) this lets cargo add its entries, then re-adds each file.
+#     The index then holds the real size, later cargo runs keep it, and
+#     git filters and sees no change.
+#
+# The re-add only happens when the filtered file matches what the index
+# already has: it refreshes the stat and never stages a real change.
+#
+# Called by ./build (after it sets up the cargo config the build uses, so
+# the stamp sees the same patches the build will) and by
+# .githooks/post-checkout, post-merge and post-rewrite. Never fails its
+# caller.
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+cd "$ROOT" || exit 0
+[ -x utils/hooks/cargo-lock-clean ] || exit 0
+
+# Runs from the worktree root; a branch from before this script passes
+# the file through unchanged.
+git config filter.cargo-unused-patch.clean \
+  'f=utils/hooks/cargo-lock-clean; if [ -x "$f" ]; then exec "$f"; else exec cat; fi'
+
+locks="$(git ls-files -- ':(attr:filter=cargo-unused-patch)' 2>/dev/null)"
+[ -n "$locks" ] || exit 0
+
+# ~1s each, in parallel: resolves and writes the lockfile, compiles
+# nothing. Offline first, so a hook never waits on the network; when that
+# fails (a crate not downloaded yet, as on a fresh machine or after a
+# pull that adds one), online, fetching only what the build is about to.
+if command -v cargo >/dev/null 2>&1; then
+  for lock in $locks; do
+    (
+      cd "$(dirname "$lock")" || exit 0
+      cargo metadata --offline --format-version 1 >/dev/null 2>&1 \
+        || cargo metadata --format-version 1 >/dev/null 2>&1
+    ) &
+  done
+  wait
+fi
+
+for lock in $locks; do
+  [ -f "$lock" ] || continue
+  indexed="$(git rev-parse -q --verify ":$lock" 2>/dev/null)" || continue
+  current="$(utils/hooks/cargo-lock-clean < "$lock" | git hash-object --stdin)"
+  [ "$indexed" = "$current" ] && git add -- "$lock" 2>/dev/null
+done
+exit 0

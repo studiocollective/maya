@@ -1,0 +1,4 @@
+# Cargo records the workspace folder's crates.io patches that a workspace
+# doesn't use as [[patch.unused]]; the filter keeps them out of git. See
+# utils/hooks/cargo-lock-stamp.
+Cargo.lock filter=cargo-unused-patch

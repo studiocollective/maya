@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+.env
+.DS_Store
+*.log
+.context/
+.songbird
+# Where Cargo finds songbird (utils/lib/songbird.sh writes it).
+/.cargo/
+/lit_ui/public/wasm/
+/utils/release/out/

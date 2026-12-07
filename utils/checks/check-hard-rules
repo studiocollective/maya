@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# Maya's hard rules — songbird's utils/checks/check-hard-rules, for the
+# Maya tree (lit_ui/ in place of lit_ui/). Exits 1 on any violation.
+#
+#  - React, Zustand, three and their kin are deleted (TIV-759): not in
+#    package.json, not imported, no .tsx/.jsx files.
+#  - The UI is lit-html + signal-polyfill only: no `lit` / LitElement /
+#    @lit-labs/signals, no shadow DOM, no <slot>, no sb-* tags.
+#  - lit_ui/components never import the sync layer, signals or controllers;
+#    stores and send() live in lit_ui/data/controllers.
+#  - No localStorage / sessionStorage for application state: preferences
+#    are ide_server's (settings.save_preference / load_preference).
+#  - The Lit template grammar (utils/checks/lit-component-grammar.mjs).
+set -uo pipefail
+
+CHECKS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$CHECKS_DIR/../.." && pwd)"
+# HARD_RULES_ROOT points every rule at a fixture tree (utils/checks/tests/test-hard-rules.sh).
+ROOT="${HARD_RULES_ROOT:-$REPO_ROOT}"
+cd "$ROOT"
+
+VIOLATIONS=0
+report() {
+  echo "::error::$1"
+  [[ -n "${2:-}" ]] && echo "    $2"
+  VIOLATIONS=$((VIOLATIONS + 1))
+}
+code_only() { grep -v "^[^:]*:[^:]*:[[:space:]]*//" | grep -vE "^[^:]*:[^:]*:[[:space:]]*/?\*"; }
+
+echo "[hard-rules] deleted dependencies..."
+DEAD_DEPS='react|react-dom|zustand|three|lucide-react|htm|react-markdown|@vitejs/plugin-react|@types/react|@types/react-dom|@types/three|lit|lit-element|@lit-labs/[a-z-]+|@react-three/[a-z-]+|@radix-ui/react-[a-z-]+'
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "lit_ui/package.json declares a deleted dependency (TIV-759)" "$line"
+done < <(grep -nE "^[[:space:]]*\"($DEAD_DEPS)\"[[:space:]]*:" lit_ui/package.json || true)
+
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "imports a deleted package — the UI is lit-html + signal-polyfill (TIV-759)" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist --include='*.ts' --include='*.js' --include='*.mjs' \
+  "(from|import)[[:space:]]*\(?['\"]($DEAD_DEPS)(/[^'\"]*)?['\"]" lit_ui utils 2>/dev/null | code_only || true)
+
+while IFS= read -r file; do
+  [[ -n "$file" ]] && report "no .tsx/.jsx files — components are lit-html templates (TIV-759)" "$file"
+done < <(git ls-files --cached --others --exclude-standard -- '*.tsx' '*.jsx' | grep -v '^node_modules/' || true)
+
+echo "[hard-rules] light DOM, no LitElement, no sb-* tags..."
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "light-DOM HTMLElement subclasses only — no LitElement / shadow DOM / decorators / <slot> (songbird lit_ui/components/README.md)" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist 'LitElement|createRenderRoot|attachShadow|@customElement|<slot[[:space:]>/]' lit_ui --include='*.ts' 2>/dev/null | code_only || true)
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "no sb-* tags or ids — bare tag names (songbird lit_ui/components/README.md)" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist "<sb-|['\"]sb-" lit_ui --include='*.ts' --include='*.css' 2>/dev/null | code_only || true)
+
+echo "[hard-rules] components import no app state..."
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "lit_ui/components imports the sync layer / signals / controllers — props in, events out; wiring belongs in lit_ui/data/controllers (type-only imports of the generated data/sync/channels/*/defs shapes are allowed)" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist "from ['\"][./]*(\.\./)+(sync|data)(/|['\"])|from ['\"]@shared/data/" lit_ui/components --include='*.ts' 2>/dev/null \
+  | grep -vE "^[^:]*:[^:]*:[[:space:]]*import type [^;]* from ['\"](\.\./)+data/sync/channels/[a-z_]+/defs['\"]" | code_only || true)
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "send() calls belong in lit_ui/data/controllers, not components" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist "\bsend\(['\"][a-z_]+\.|client\.send\(" lit_ui/components --include='*.ts' 2>/dev/null | code_only || true)
+
+echo "[hard-rules] no browser storage for application state..."
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "no localStorage / sessionStorage — persist through settings.save_preference (Rust owns state)" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist '\b(localStorage|sessionStorage)\.' lit_ui --include='*.ts' 2>/dev/null | grep -v '\.test\.ts:' | code_only || true)
+
+echo "[hard-rules] TIV-767 structure..."
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "no style= in Lit templates — classes, a scoped attribute, or (geometry only) el.style.setProperty from the owner" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist 'style=(\$\{|")' lit_ui/components lit_ui/data --include='*.ts' 2>/dev/null | grep -v '\.test\.ts:' | code_only || true)
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "no native title= in Lit templates — tooltips go through Songbird's Tips (data-tip)" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist '(^|[[:space:]<])title=(\$\{|")' lit_ui/components lit_ui/data --include='*.ts' 2>/dev/null | grep -v '\.test\.ts:' | code_only || true)
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "controllers never query into components — the owner exposes a ref, hit-test or geometry API" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist '\.(querySelector|querySelectorAll|closest)\(' lit_ui/data/controllers --include='*.ts' 2>/dev/null | grep -v '\.test\.ts:' | code_only || true)
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "no subscribe/getSnapshot pub-sub — state is a signal (component-owned or data/signals); the one exception mirrors Songbird's shared human-chat store in lit_ui/data/controllers/chat/human-chat.ts" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist '\bgetSnapshot\b|useSyncExternalStore' lit_ui --include='*.ts' 2>/dev/null | grep -v '\.test\.ts:' \
+  | grep -v '^lit_ui/data/controllers/chat/human-chat\.ts:' | code_only || true)
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "no raw 'channel.command' strings in components — emit an intent event; the controller sends" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist "['\"](buffer|git|github|terminal|workspace|panel|logic|cyrus|agent|chat|settings|linear|fs)\.[a-z_]+(\.[a-z_]+)?['\"]" lit_ui/components --include='*.ts' 2>/dev/null | grep -v '\.test\.ts:' | code_only || true)
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "no browser globals at module load (window/document/location/navigator) — read them in a function or constructor" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist "^(export )?(const|let|var) [A-Za-z_\$][A-Za-z0-9_\$]*(: [^=]+)? = [^=>]*\b(window|document|location|navigator|matchMedia)\b" lit_ui --include='*.ts' 2>/dev/null \
+  | grep -v '\.test\.ts:' | grep -v '^lit_ui/main\.ts:' | code_only || true)
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "scope light-DOM CSS: no attribute-first selectors — prefix the tag or nest under @scope" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist '^[[:space:]]*\[[a-z-]+' lit_ui --include='*.css' 2>/dev/null || true)
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "tier imports go down only (molecules < organisms < spaces/panels/layout)" "$line"
+done < <( { grep -rnE --exclude-dir=node_modules --exclude-dir=dist "from ['\"](\.\./)+(organisms|spaces|panels|layout)/" lit_ui/components/molecules --include='*.ts' 2>/dev/null; \
+  grep -rnE --exclude-dir=node_modules --exclude-dir=dist "from ['\"](\.\./)+(spaces|panels|layout)/" lit_ui/components/organisms --include='*.ts' 2>/dev/null; } | code_only || true)
+while IFS= read -r line; do
+  [[ -n "$line" ]] && report "no panel→panel internals — share through molecules or utils" "$line"
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist "from ['\"]\.\./+[a-z-]+/" lit_ui/components/panels --include='*.ts' 2>/dev/null | grep -vE "from ['\"]\.\./+\.\./" | code_only || true)
+UNSAFE_ALLOW=utils/checks/unsafe-html-allowlist
+while IFS= read -r line; do
+  [[ -z "$line" ]] && continue
+  file="${line%%:*}"
+  if [[ ! -f "$UNSAFE_ALLOW" ]] || ! grep -qxF "$file" "$UNSAFE_ALLOW"; then
+    report "unsafeHTML only in files on utils/checks/unsafe-html-allowlist — render markdown through the sanitizer" "$line"
+  fi
+done < <(grep -rnE --exclude-dir=node_modules --exclude-dir=dist '\bunsafeHTML\b' lit_ui --include='*.ts' 2>/dev/null | grep -v '\.test\.ts:' | code_only || true)
+if [[ -f lit_ui/index.html ]]; then
+  CSP=$(tr '\n' ' ' < lit_ui/index.html | grep -oE 'http-equiv="Content-Security-Policy"[[:space:]]+content="[^"]*"' || true)
+  if [[ -z "$CSP" ]]; then
+    report "lit_ui/index.html must carry a Content-Security-Policy meta (TIV-767)" "lit_ui/index.html"
+  elif printf '%s' "$CSP" | grep -qE "script-src[^;]*'unsafe-inline'"; then
+    report "the CSP's script-src must not allow 'unsafe-inline' (TIV-767)" "$CSP"
+  fi
+fi
+if [[ -f lit_ui/tsconfig.json ]] && ! grep -qE '"strict":[[:space:]]*true' lit_ui/tsconfig.json; then
+  report "lit_ui/tsconfig.json must keep \"strict\": true (TIV-767)" "lit_ui/tsconfig.json"
+fi
+
+echo "[hard-rules] ratchets (utils/checks/ratchets — counts only go down)..."
+ratchet() {
+  local name="$1" count="$2" limit
+  limit=$(grep -E "^$name=" "$ROOT/utils/checks/ratchets" 2>/dev/null | cut -d= -f2)
+  [[ -z "$limit" ]] && limit=0
+  if [[ $count -gt $limit ]]; then
+    report "ratchet $name: $count > $limit (utils/checks/ratchets)" "$3"
+  elif [[ $count -lt $limit ]]; then
+    echo "[hard-rules] ratchet $name: $count < $limit — lower it in utils/checks/ratchets"
+  fi
+}
+ui_typescript_files() {
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git ls-files --cached --others --exclude-standard -z -- 'lit_ui/*.ts' 'lit_ui/**/*.ts'
+  else
+    find lit_ui -type f -name '*.ts' -not -path '*/node_modules/*' -not -path '*/dist/*' -print0
+  fi
+}
+
+UNKNOWN_PAYLOADS=$(ui_typescript_files | xargs -0 grep -nE 'payload\??: unknown' 2>/dev/null | grep -v '\.test\.ts:' | grep -v '^lit_ui/data/sync/channels/' || true)
+ratchet payload-unknown "$(printf '%s' "$UNKNOWN_PAYLOADS" | grep -c . || true)" "payloads are ts-rs typed: $(printf '%s' "$UNKNOWN_PAYLOADS" | head -3 | tr '\n' ' ')"
+TS_ESCAPES=$(ui_typescript_files | xargs -0 grep -nE '@ts-ignore|@ts-nocheck|@ts-expect-error|\bas any\b|[:<,(][[:space:]]*any[[:space:]]*[];,)>=|]' 2>/dev/null | grep -v '\.test\.ts:' | code_only || true)
+ratchet ts-escape "$(printf '%s' "$TS_ESCAPES" | grep -c . || true)" "$(printf '%s' "$TS_ESCAPES" | head -3 | tr '\n' ' ')"
+echo "[hard-rules] songbird's crates come from the local checkout..."
+# rust/Cargo.toml names them by version and ./build patches them to the checkout; a lock entry
+# with a registry source means Cargo ran without that patch and took a crates.io crate instead.
+if [[ -f rust/Cargo.lock ]]; then
+  while IFS= read -r name; do
+    report "rust/Cargo.lock resolves $name from a registry, not the songbird checkout (run ./build, then cargo again)"
+  done < <(awk '/^\[\[package\]\]/ { name = "" } /^name = "(songbird-agent|songbird-inference|tivra-sync|tivra-capture)"$/ { name = $3 } name && /^source = / { gsub(/"/, "", name); print name; name = "" }' rust/Cargo.lock)
+fi
+
+echo "[hard-rules] stale paths in agent docs..."
+if command -v node >/dev/null 2>&1; then
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && report "agent docs name a path that does not exist (AGENTS.md, REVIEW.md, README.md, docs/, .agents/skills/)" "$line"
+  done < <(HARD_RULES_ROOT="$ROOT" node "$CHECKS_DIR/stale-paths.mjs" 2>&1 || true)
+fi
+
+echo "[hard-rules] Lit template grammar..."
+if command -v node >/dev/null 2>&1; then
+  GRAMMAR=$(HARD_RULES_ROOT="$ROOT" node "$CHECKS_DIR/lit-component-grammar.mjs" 2>&1)
+  if [[ $? -ne 0 ]]; then
+    while IFS= read -r line; do
+      [[ -n "$line" ]] && report "Lit component grammar (songbird lit_ui/components/README.md \"Rendering model\")" "$line"
+    done <<< "$GRAMMAR"
+  fi
+else
+  report "the Lit grammar check needs node on PATH" "node: not found"
+fi
+
+if [[ $VIOLATIONS -gt 0 ]]; then
+  echo "[hard-rules] $VIOLATIONS violation(s)"
+  exit 1
+fi
+echo "[hard-rules] ok"

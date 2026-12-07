@@ -1,0 +1,136 @@
+/* The app frame's named parts (bare boxes, laid out here): the chat list, the chat and its
+ * points of view. Wide: three columns, the outer two a fixed width. Narrow, or on a phone: one
+ * at a time, the list and the points of view covering the chat when open. */
+@layer components {
+  maya-app {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    color: hsl(var(--foreground));
+    background: hsl(var(--background));
+  }
+  app-list,
+  app-chat,
+  app-views {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+  }
+  app-list > *,
+  app-chat > *,
+  app-views > * {
+    min-height: 0;
+    flex: 1 1 auto;
+  }
+  app-list {
+    width: 260px;
+    flex: none;
+    border-right: 1px solid hsl(var(--border) / 0.6);
+    background: hsl(var(--card));
+  }
+  app-chat {
+    flex: 1 1 0;
+  }
+  app-views {
+    width: 400px;
+    flex: none;
+    border-left: 1px solid hsl(var(--border) / 0.6);
+    background: hsl(var(--card));
+  }
+  maya-app:not([views-open]) > app-views {
+    display: none;
+  }
+  row[list-header],
+  row[chat-header],
+  row[views-header] {
+    border-bottom: 1px solid hsl(var(--border) / 0.6);
+  }
+  /* The macOS window buttons sit over the list's header. */
+  row[list-header] {
+    padding-left: 78px;
+  }
+  maya-app[phone] row[list-header] {
+    padding-left: 12px;
+  }
+  button[show-list],
+  button[list-close] {
+    display: none;
+  }
+  p[error] {
+    color: hsl(var(--destructive));
+    background: hsl(var(--destructive) / 0.1);
+  }
+  a[result]:hover {
+    background: hsl(var(--accent));
+  }
+  button[views] {
+    height: 22px;
+    gap: 4px;
+    padding: 0 6px;
+    font-size: 11px;
+    color: hsl(var(--muted-foreground));
+  }
+  button[related] {
+    height: auto;
+    justify-content: flex-start;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    text-align: left;
+    white-space: normal;
+  }
+  app-settings {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: hsl(var(--background) / 0.7);
+  }
+  app-settings[hidden] {
+    display: none;
+  }
+  settings-card {
+    display: block;
+    width: 100%;
+    max-width: 440px;
+    border: 1px solid hsl(var(--border));
+    border-radius: 12px;
+    background: hsl(var(--card));
+  }
+
+  /* One pane at a time: a phone, or a window too narrow for three. */
+  @media (max-width: 860px) {
+    maya-app > app-list,
+    maya-app > app-views {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      width: auto;
+      border: 0;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    maya-app:not([list-open]) > app-list {
+      display: none;
+    }
+    button[show-list],
+    button[list-close] {
+      display: inline-flex;
+    }
+    row[chat-header] {
+      padding-left: 78px;
+    }
+    maya-app[phone] row[chat-header] {
+      padding-left: 8px;
+    }
+  }
+}

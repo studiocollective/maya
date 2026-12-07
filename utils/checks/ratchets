@@ -1,0 +1,3 @@
+# name=count — each count may only go down (utils/checks/check-hard-rules).
+payload-unknown=0
+ts-escape=0

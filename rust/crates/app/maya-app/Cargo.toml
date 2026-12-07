@@ -1,0 +1,21 @@
+[package]
+name = "maya-app"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "maya"
+path = "src/main.rs"
+
+[dependencies]
+maya-sync = { path = "../../data/maya-sync" }
+# A web result opens in the system browser.
+open = "5"
+serde_json = { workspace = true }
+tauri = { version = "2", features = [] }
+# Dev builds answer the IDE's Screenshot button (songbird's capture socket).
+tivra-capture = { version = "*", features = ["app"] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }

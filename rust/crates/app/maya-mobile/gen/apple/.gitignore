@@ -1,0 +1,6 @@
+xcuserdata/
+build/
+DerivedData/
+Externals/
+assets/
+*.xcodeproj/

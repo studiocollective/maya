@@ -1,0 +1,51 @@
+{
+  "name": "maya",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "bun ../utils/lib/songbird-dir.mjs && tsc --noEmit && bash ../utils/checks/check-hard-rules",
+    "test": "vitest run",
+    "sync-types": "../utils/sync-types",
+    "check:rules": "bash ../utils/checks/check-hard-rules",
+    "check:rules-fixtures": "bash ../utils/checks/tests/test-hard-rules.sh",
+    "check:sync-types": "bash ../utils/checks/check-sync-types-parity"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.10.3",
+    "@codemirror/lang-css": "^6.3.1",
+    "@codemirror/lang-html": "^6.4.9",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-markdown": "^6.5.0",
+    "@codemirror/lang-rust": "^6.0.2",
+    "@codemirror/language": "^6.12.3",
+    "@codemirror/state": "^6.6.0",
+    "@codemirror/view": "^6.40.0",
+    "@floating-ui/dom": "^1.8.0",
+    "@lezer/common": "^1.5.1",
+    "@lezer/highlight": "^1.2.3",
+    "@tauri-apps/api": "2.10.1",
+    "alien-signals": "3.2.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lit-html": "^3.3.3",
+    "lucide": "~1.47.0",
+    "micromark": "~4.0.2",
+    "micromark-extension-gfm": "^3.0.0",
+    "signal-polyfill": "^0.2.2",
+    "style-mod": "^4.1.4",
+    "tailwind-merge": "^3.4.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.2.0",
+    "@types/node": "^26.6.2",
+    "jsdom": "30.0.1",
+    "prettier": "^3.9.9",
+    "tailwindcss": "^4.2.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1",
+    "vitest": "^5.0.1"
+  }
+}
